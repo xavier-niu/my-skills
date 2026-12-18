@@ -57,6 +57,15 @@ add_agent_root "Antigravity" "$HOME/.gemini/antigravity-cli/skills"
 add_agent_root "Antigravity" "$HOME/.gemini/antigravity/skills"
 add_agent_root "Antigravity" "$HOME/.gemini/skills"
 
+# DeepSeek Harness user locations, including custom home and shared roots.
+add_agent_root "DeepSeek Harness" "$HOME/.dsh/skills"
+if [[ -n ${DSH_HOME:-} ]]; then
+  add_agent_root "DeepSeek Harness" "$DSH_HOME/skills"
+fi
+if [[ -n ${DSH_AGENTS_HOME:-} ]]; then
+  add_agent_root "DeepSeek Harness" "$DSH_AGENTS_HOME/skills"
+fi
+
 read_skill_name() {
   local skill_file=$1
   local name

@@ -56,18 +56,10 @@ local_skill_install_dependency() {
   "$installer" "$@"
 }
 
-local_skill_install_link() {
+local_skill_install_link_target() {
   local agent_name=$1
-  local executable=$2
-  local skill_root=$3
+  local skill_root=$2
   local target="$skill_root/$SKILL_NAME"
-
-  if ! command -v "$executable" >/dev/null 2>&1; then
-    printf 'Skipped %s: executable %s is absent.\n' \
-      "$agent_name" "$executable"
-    LOCAL_SKILL_SKIPPED=$((LOCAL_SKILL_SKIPPED + 1))
-    return
-  fi
 
   mkdir -p "$skill_root"
   if [[ -L $target ]]; then
@@ -93,6 +85,43 @@ local_skill_install_link() {
   ln -s "$SKILL_DIR" "$target"
   printf 'Installed %s: %s -> %s\n' "$agent_name" "$target" "$SKILL_DIR"
   LOCAL_SKILL_INSTALLED=$((LOCAL_SKILL_INSTALLED + 1))
+}
+
+local_skill_install_link() {
+  local agent_name=$1
+  local executable=$2
+  local skill_root=$3
+
+  if ! command -v "$executable" >/dev/null 2>&1; then
+    printf 'Skipped %s: executable %s is absent.\n' \
+      "$agent_name" "$executable"
+    LOCAL_SKILL_SKIPPED=$((LOCAL_SKILL_SKIPPED + 1))
+    return
+  fi
+
+  local_skill_install_link_target "$agent_name" "$skill_root"
+}
+
+local_skill_dsh_detected() {
+  if [[ -n "${DSH_HOME:-}" || -d "$HOME/.dsh" ||
+    -n "${DSH_PROFILE:-}" || -n "${DSH_PROFILE_DIR:-}" ||
+    -n "${DSH_AGENTS_HOME:-}" ]]; then
+    return 0
+  fi
+  command -v dsh >/dev/null 2>&1
+}
+
+local_skill_install_dsh_link() {
+  local skill_root="${DSH_HOME:-$HOME/.dsh}/skills"
+
+  if ! local_skill_dsh_detected; then
+    printf 'Skipped %s: dsh is absent and no DSH home is configured.\n' \
+      "DeepSeek Harness"
+    LOCAL_SKILL_SKIPPED=$((LOCAL_SKILL_SKIPPED + 1))
+    return
+  fi
+
+  local_skill_install_link_target "DeepSeek Harness" "$skill_root"
 }
 
 run_local_skill_installer() {
@@ -162,6 +191,7 @@ run_local_skill_installer() {
   local_skill_install_link "Codex" "codex" "$HOME/.agents/skills"
   local_skill_install_link "Claude Code" "claude" "$HOME/.claude/skills"
   local_skill_install_link "Antigravity" "agy" "$HOME/.gemini/config/skills"
+  local_skill_install_dsh_link
 
   printf '%s\n' "$SKILL_NAME" >>"$MY_SKILLS_INSTALL_STATE"
   printf 'Summary: source=local skill=%s dependencies=%d installed=%d skipped=%d conflicts=%d\n' \

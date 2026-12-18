@@ -31,7 +31,9 @@ class InstallerTests(unittest.TestCase):
         self.stub("readlink", "exit 78")
         self.env = {k: v for k, v in os.environ.items()
                     if k not in ("MY_SKILLS_INSTALL_STATE", "MY_SKILLS_INSTALL_STACK",
-                                 "BASH_ENV", "CODEX_HOME")}
+                                 "BASH_ENV", "CODEX_HOME", "DSH_HOME",
+                                 "DSH_PROFILE", "DSH_PROFILE_DIR",
+                                 "DSH_AGENTS_HOME")}
         self.env.update(HOME=str(self.home), PATH=str(self.bin),
                         CODEX_HOME=str(self.home / ".codex"))
 
@@ -60,28 +62,29 @@ class InstallerTests(unittest.TestCase):
         self.assertTrue((link / "SKILL.md").is_file())
 
     def test_local_install_twice_and_inventory(self):
-        for agent in ("codex", "claude", "agy"):
+        for agent in ("codex", "claude", "agy", "dsh"):
             self.stub(agent)
         before = self.snapshot("git-commit")
         for _ in range(2):
             self.run_script("git-commit/install.sh")
-            for agent in (".agents", ".claude", ".gemini/config"):
+            for agent in (".agents", ".claude", ".gemini/config", ".dsh"):
                 self.assert_link(agent, "git-commit")
         self.assertEqual(before, self.snapshot("git-commit"))
         output = self.run_script("ls-skill.sh")
         self.assertIn("git-commit", output)
-        self.assertIn("Codex, Claude Code, Antigravity", output)
+        self.assertIn("Codex, Claude Code, Antigravity, DeepSeek Harness", output)
 
     def test_absent_agents(self):
         output = self.run_script("git-commit/install.sh")
-        self.assertIn("installed=0 skipped=3", output)
+        self.assertIn("installed=0 skipped=4", output)
         self.assertIn("No installed skills", self.run_script("ls-skill.sh"))
         self.assertFalse((self.home / ".agents").exists())
         self.assertFalse((self.home / ".claude").exists())
         self.assertFalse((self.home / ".gemini").exists())
+        self.assertFalse((self.home / ".dsh").exists())
 
     def test_remote_dependency_and_local_flag_forwarding(self):
-        for agent in ("codex", "agy"):
+        for agent in ("codex", "agy", "dsh"):
             self.stub(agent)
         # Make a disposable local -> remote -> remote dependency chain.
         installer = self.repo / "git-commit/install.sh"
@@ -93,13 +96,13 @@ class InstallerTests(unittest.TestCase):
             self.assertLess(output.index("skill=grilling"), output.index("skill=grill-me"))
             self.assertLess(output.index("skill=grill-me"), output.index("skill=git-commit"))
             for skill in before:
-                for agent in (".agents", ".gemini/config"):
+                for agent in (".agents", ".gemini/config", ".dsh"):
                     self.assert_link(agent, skill)
                 self.assertEqual(before[skill], self.snapshot(skill))
         output = self.run_script("ls-skill.sh")
         for skill in before:
             self.assertIn(skill, output)
-        self.assertIn("Codex, Antigravity", output)
+        self.assertIn("Codex, Antigravity, DeepSeek Harness", output)
 
     def test_antigravity_inventory_without_executable(self):
         for root, skill in (
@@ -148,6 +151,7 @@ fi''')
         self.stub("codex")
         self.stub("claude")
         self.stub("agy")
+        self.stub("dsh")
         for skill in ("git-commit", "grilling"):
             args = () if skill == "git-commit" else ("--skip-update",)
             parent = self.home / ".agents/skills"
@@ -164,6 +168,7 @@ fi''')
                     self.assertIn("Conflict", self.run_script(f"{skill}/install.sh", *args, success=False))
                     self.assert_link(".claude", skill)
                     self.assert_link(".gemini/config", skill)
+                    self.assert_link(".dsh", skill)
                     if kind == "file":
                         self.assertEqual(link.read_text(), "keep me")
                     elif kind.endswith("link"):
@@ -174,6 +179,24 @@ fi''')
                         link.unlink()
             link.symlink_to(os.path.relpath(self.repo / skill, parent))
             self.assertIn("already points", self.run_script(f"{skill}/install.sh", *args))
+
+    def test_dsh_detection_without_executable(self):
+        (self.home / ".dsh").mkdir()
+        self.run_script("git-commit/install.sh")
+        self.assert_link(".dsh", "git-commit")
+
+        custom_home = self.home / "custom-dsh"
+        self.env["DSH_HOME"] = str(custom_home)
+        self.run_script("github-cli/install.sh")
+        link = custom_home / "skills" / "github-cli"
+        self.assertTrue(link.is_symlink())
+        self.assertEqual(os.readlink(link), str(self.repo / "github-cli"))
+        self.assertTrue((link / "SKILL.md").is_file())
+
+        output = self.run_script("ls-skill.sh")
+        self.assertIn("git-commit", output)
+        self.assertIn("github-cli", output)
+        self.assertIn("DeepSeek Harness", output)
 
 
 if __name__ == "__main__":

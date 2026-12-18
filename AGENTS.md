@@ -51,11 +51,16 @@ locations or network access.
 | Codex | `command -v codex` | `$HOME/.agents/skills/<skill-name>` |
 | Claude Code | `command -v claude` | `$HOME/.claude/skills/<skill-name>` |
 | Antigravity | `command -v agy` | `$HOME/.gemini/config/skills/<skill-name>` |
+| DeepSeek Harness | `command -v dsh` or DSH home/session env | `${DSH_HOME:-$HOME/.dsh}/skills/<skill-name>` |
 
-Install only for detected executables; skip absent agents. Use absolute links
+Install only for detected agents; skip absent agents. Use absolute links
 to the top-level repository skill. An existing link to that directory is an
 idempotent success. Leave files, directories, and links to other sources
 untouched and report conflicts. Do not create duplicate legacy agent links.
+
+DeepSeek Harness is also detected through its home (`$DSH_HOME` or `~/.dsh`) and
+session environment (`$DSH_PROFILE`, `$DSH_PROFILE_DIR`, `$DSH_AGENTS_HOME`),
+because service and Desktop installs may not put `dsh` on `PATH`.
 
 Keep `ls-skill.sh` synchronized with these locations. Its read-only inventory
 may scan existing directories even when the executable is absent. Add another
